@@ -15,6 +15,7 @@ public partial class IslandWindow : Window
 {
     private static readonly Size CompactSize = new(230, 38);
     private static readonly Size ExpandedSize = new(400, 140);
+    private static readonly Size PermissionSize = new(400, 166);
     private static readonly Duration AnimDuration = new(TimeSpan.FromMilliseconds(380));
 
     private readonly IslandViewModel _vm;
@@ -163,7 +164,7 @@ public partial class IslandWindow : Window
         var width = (int)Math.Round(Width * monitor.Scale);
         var height = (int)Math.Round(Height * monitor.Scale);
         // Keep the visible pill (not the transparent window around it) on this display whatever the offsets say.
-        var pillSize = _vm.Current is PermissionActivity ? ExpandedSize : Pill.RenderSize;
+        var pillSize = _vm.Current is PermissionActivity ? PermissionSize : Pill.RenderSize;
         var pillWidth = (int)Math.Round(pillSize.Width * monitor.Scale);
         var pillHeight = (int)Math.Round(pillSize.Height * monitor.Scale);
         var y = monitor.Top + (int)Math.Round(_settings.OffsetY * monitor.Scale); // 0 = flush with the top edge
@@ -377,10 +378,14 @@ public partial class IslandWindow : Window
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(IslandViewModel.Current) && _vm.Current is PermissionActivity)
+        if (e.PropertyName == nameof(IslandViewModel.Current))
         {
-            _positionedForPermission = true;
-            PositionAtTop();
+            if (_vm.Current is PermissionActivity)
+            {
+                _positionedForPermission = true;
+                PositionAtTop();
+            }
+            if (_positionedForPermission) UpdatePillSize();
         }
         if (e.PropertyName is nameof(IslandViewModel.IsExpanded) or nameof(IslandViewModel.IsVertical))
             UpdatePillSize();
@@ -407,24 +412,19 @@ public partial class IslandWindow : Window
             Pill.BeginAnimation(property, animation);
         }
 
-        if (_vm.IsVertical && !_vm.IsExpanded)
+        var isPermission = _vm.Current is PermissionActivity;
+        if (_vm.IsVertical && !_vm.IsExpanded && !isPermission)
         {
             Animate(WidthProperty, Pill.ActualWidth, VerticalWidth);
             Pill.BeginAnimation(HeightProperty, null);
             Pill.Height = double.NaN;
             return;
         }
-        var target = _vm.IsExpanded ? ExpandedSize : CompactSize;
+        var target = isPermission ? PermissionSize : _vm.IsExpanded ? ExpandedSize : CompactSize;
         Animate(WidthProperty, Pill.ActualWidth, target.Width);
         Animate(HeightProperty, Pill.ActualHeight, target.Height);
     }
 
     private void Pill_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e) => _vm.PointerEntered();
     private void Pill_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) => _vm.PointerLeft();
-
-    private void PermissionDecision_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: PermissionActivity activity, Tag: string decision })
-            activity.Decision.TrySetResult(decision);
-    }
 }

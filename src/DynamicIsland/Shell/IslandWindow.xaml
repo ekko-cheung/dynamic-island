@@ -27,20 +27,7 @@
             <views:AgentView IsExpanded="{Binding DataContext.IsExpanded, RelativeSource={RelativeSource AncestorType=Window}}"/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type permissions:PermissionActivity}">
-            <DockPanel Margin="14,8" FlowDirection="LeftToRight">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,5">
-                    <TextBlock Text="权限确认" Foreground="White" FontWeight="SemiBold" Margin="0,0,8,0"/>
-                    <TextBlock Text="{Binding Title}" Foreground="#FFD1D1D1" TextTrimming="CharacterEllipsis"/>
-                </StackPanel>
-                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0">
-                    <Button Content="在客户端处理" Tag="defer" Padding="8,3" Click="PermissionDecision_Click"/>
-                    <Button Content="拒绝" Tag="deny" Padding="12,3" Margin="6,0,0,0" Click="PermissionDecision_Click"/>
-                    <Button Content="允许一次" Tag="allow" Padding="12,3" Margin="6,0,0,0" Click="PermissionDecision_Click"/>
-                </StackPanel>
-                <TextBox Text="{Binding Details, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" Background="#282828" Foreground="White"
-                         BorderThickness="0" Padding="4" FontFamily="Consolas, Microsoft YaHei UI"/>
-            </DockPanel>
+            <views:PermissionView/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type timers:TimerActivity}">
             <views:TimerView IsExpanded="{Binding DataContext.IsExpanded, RelativeSource={RelativeSource AncestorType=Window}}"/>
