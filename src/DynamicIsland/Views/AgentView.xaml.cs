@@ -3,10 +3,10 @@ using System.Windows.Controls;
 
 namespace DynamicIsland.Views;
 
-public partial class ClaudeView : UserControl
+public partial class AgentView : UserControl
 {
     public static readonly DependencyProperty IsExpandedProperty =
-        DependencyProperty.Register(nameof(IsExpanded), typeof(bool), typeof(ClaudeView), new PropertyMetadata(false));
+        DependencyProperty.Register(nameof(IsExpanded), typeof(bool), typeof(AgentView), new PropertyMetadata(false));
 
     public bool IsExpanded
     {
@@ -14,5 +14,5 @@ public partial class ClaudeView : UserControl
         set => SetValue(IsExpandedProperty, value);
     }
 
-    public ClaudeView() => InitializeComponent();
+    public AgentView() => InitializeComponent();
 }

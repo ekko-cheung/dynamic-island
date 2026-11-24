@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:media="clr-namespace:DynamicIsland.Providers.Media"
              xmlns:levels="clr-namespace:DynamicIsland.Providers.SystemLevels"
-             xmlns:claude="clr-namespace:DynamicIsland.Providers.Claude"
+             xmlns:agents="clr-namespace:DynamicIsland.Providers.Agents"
              xmlns:timers="clr-namespace:DynamicIsland.Providers.Timers"
              xmlns:views="clr-namespace:DynamicIsland.Views"
              xmlns:stats="clr-namespace:DynamicIsland.Providers.SystemStats"
@@ -47,11 +47,11 @@
             <TextBlock Text="&#xE81D;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="#FF0A84FF"
                        Margin="11,0" VerticalAlignment="Center" ToolTip="{Binding AppsText}"/>
         </DataTemplate>
-        <DataTemplate DataType="{x:Type claude:ClaudeActivity}">
-            <StackPanel Orientation="Horizontal" Margin="12,0">
+        <DataTemplate DataType="{x:Type agents:AgentActivity}">
+            <StackPanel Orientation="Horizontal" Margin="12,0" ToolTip="{Binding Title}">
                 <Ellipse Width="8" Height="8" Fill="{Binding AccentBrush}" VerticalAlignment="Center"/>
-                <TextBlock Text="{Binding StateText}" Foreground="{Binding AccentBrush}" FontSize="12" Margin="7,0,0,0"
-                           VerticalAlignment="Center" ToolTip="{Binding Project}"/>
+                <TextBlock Text="{Binding SatelliteStatus}" Foreground="{Binding AccentBrush}" FontSize="12" Margin="7,0,0,0"
+                           VerticalAlignment="Center"/>
             </StackPanel>
         </DataTemplate>
         <DataTemplate DataType="{x:Type timers:TimerActivity}">

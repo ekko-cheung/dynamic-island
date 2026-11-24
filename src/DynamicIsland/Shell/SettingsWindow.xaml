@@ -149,9 +149,29 @@
                                        Text="在 ~/.claude/settings.json 里添加上报状态的 hooks。只增删灵动岛自己的条目,其他配置原样保留,改动前会备份为 settings.json.bak。"/>
                         </StackPanel>
                         <Button x:Name="ClaudeButton" Grid.Column="1" Style="{StaticResource PillButton}" VerticalAlignment="Top"
-                                Click="ClaudeButton_Click" IsEnabled="False"/>
+                                Click="AgentHookButton_Click" IsEnabled="False"/>
                     </Grid>
                     <TextBlock x:Name="ClaudeMessage" Style="{StaticResource Hint}" Margin="0,8,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="Codex 集成"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock x:Name="CodexStatus" Text="正在检查…"/>
+                            <TextBlock Style="{StaticResource Hint}"
+                                       Text="在 Codex 的 hooks.json 中添加会话状态上报。添加配置后，重启 Codex 并在 /hooks 中审核和信任新增项。"/>
+                        </StackPanel>
+                        <Button x:Name="CodexButton" Grid.Column="1" Style="{StaticResource PillButton}" VerticalAlignment="Top"
+                                Click="AgentHookButton_Click" IsEnabled="False"/>
+                    </Grid>
+                    <TextBlock x:Name="CodexMessage" Style="{StaticResource Hint}" Margin="0,8,0,0" Visibility="Collapsed"/>
                 </StackPanel>
             </Border>
 

@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using DynamicIsland.Core;
 using DynamicIsland.Providers.Api;
-using DynamicIsland.Providers.Claude;
+using DynamicIsland.Providers.Agents;
 using DynamicIsland.Providers.Media;
 using DynamicIsland.Providers.Privacy;
 using DynamicIsland.Providers.Notifications;
@@ -62,11 +62,13 @@ public partial class App : Application
         // Ctrl+Alt+T: the island is hidden when idle, so this is the way in. Silently skipped if another app owns it.
         _hotKey = GlobalHotKey.TryRegister(GlobalHotKey.Ctrl | GlobalHotKey.Alt, 'T', ShowTimers);
 
-        // Claude Code status arrives as hook events over the local API.
-        var claude = new ClaudeActivityProvider();
+        // Agent status arrives as hook events over the local API.
+        var claude = new AgentActivityProvider(ActivityKind.Claude);
+        var codex = new AgentActivityProvider(ActivityKind.Codex);
         await TryAddProviderAsync(claude, "Claude 状态");
+        await TryAddProviderAsync(codex, "Codex 状态");
         if (_settings.ApiPort > 0)
-            await TryAddProviderAsync(new LocalApiProvider(_settings, claude, timers), "本地接口");
+            await TryAddProviderAsync(new LocalApiProvider(_settings, claude, codex, timers), "本地接口");
 
         async Task TryAddProviderAsync(IActivityProvider provider, string name)
         {

@@ -3,10 +3,10 @@ using System.Text.Json.Serialization;
 using System.Windows.Threading;
 using DynamicIsland.Core;
 
-namespace DynamicIsland.Providers.Claude;
+namespace DynamicIsland.Providers.Agents;
 
-/// <summary>The JSON Claude Code passes to a hook on stdin (only the fields we use).</summary>
-public sealed record ClaudeHookEvent(
+/// <summary>The fields used from Claude Code and Codex lifecycle hooks.</summary>
+public sealed record AgentHookEvent(
     [property: JsonPropertyName("hook_event_name")] string? EventName,
     [property: JsonPropertyName("session_id")] string? SessionId,
     [property: JsonPropertyName("cwd")] string? Cwd,
@@ -15,17 +15,17 @@ public sealed record ClaudeHookEvent(
     [property: JsonPropertyName("notification_type")] string? NotificationType);
 
 /// <summary>
-/// Turns Claude Code hook events (posted to the local API by a hook command) into per-session activities:
+/// Turns agent hook events into per-session activities:
 /// prompt/tool events mean running, a permission prompt means waiting for input, Stop means done.
 /// </summary>
-public sealed class ClaudeActivityProvider : IActivityProvider
+public sealed class AgentActivityProvider(ActivityKind kind) : IActivityProvider
 {
     private static readonly TimeSpan DoneShowFor = TimeSpan.FromSeconds(10);
     // Esc-interrupts and crashes never send Stop, so unfinished sessions expire instead of lingering forever.
     private static readonly TimeSpan RunningExpiry = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan WaitingExpiry = TimeSpan.FromMinutes(30);
 
-    private sealed record Session(ClaudeActivity Activity, DispatcherTimer Timer);
+    private sealed record Session(AgentActivity Activity, DispatcherTimer Timer);
 
     private readonly Dictionary<string, Session> _sessions = [];
 
@@ -34,37 +34,39 @@ public sealed class ClaudeActivityProvider : IActivityProvider
     public Task StartAsync() => Task.CompletedTask;
 
     /// <summary>UI thread only.</summary>
-    public void Report(ClaudeHookEvent e)
+    public void Report(AgentHookEvent e)
     {
+        if (kind == ActivityKind.Codex && string.IsNullOrEmpty(e.SessionId)) return;
         var id = string.IsNullOrEmpty(e.SessionId) ? "default" : e.SessionId;
         switch (e.EventName)
         {
             case "UserPromptSubmit":
-                Set(id, e.Cwd, ClaudeState.Running, "");
+                Set(id, e.Cwd, AgentState.Running, "");
                 break;
             case "PreToolUse" or "PostToolUse":
-                Set(id, e.Cwd, ClaudeState.Running, string.IsNullOrEmpty(e.ToolName) ? "" : $"正在使用 {e.ToolName}");
+                Set(id, e.Cwd, AgentState.Running, string.IsNullOrEmpty(e.ToolName) ? "" : $"正在使用 {e.ToolName}");
                 break;
-            case "Notification":
+            case "Notification" when kind == ActivityKind.Claude:
                 // "Claude is waiting for your input" is the idle reminder after Stop; Done already covered it.
                 if (e.NotificationType is "idle_prompt" or "auth_success" ||
                     e.Message?.Contains("waiting for your input", StringComparison.OrdinalIgnoreCase) == true) break;
-                Set(id, e.Cwd, ClaudeState.WaitingInput, e.Message ?? "");
+                Set(id, e.Cwd, AgentState.WaitingInput, e.Message ?? "");
                 break;
             case "Stop":
-                Set(id, e.Cwd, ClaudeState.Done, "");
+                Set(id, e.Cwd, AgentState.Done, "");
                 break;
+            case "Interrupt" when kind == ActivityKind.Codex:
             case "SessionEnd":
                 Remove(id);
                 break;
         }
     }
 
-    private void Set(string id, string? cwd, ClaudeState state, string message)
+    private void Set(string id, string? cwd, AgentState state, string message)
     {
         if (!_sessions.TryGetValue(id, out var session))
         {
-            var activity = new ClaudeActivity(id, ProjectName(cwd));
+            var activity = new AgentActivity(kind, id, ProjectName(cwd));
             var timer = new DispatcherTimer();
             timer.Tick += (_, _) => Remove(id);
             session = new Session(activity, timer);
@@ -75,8 +77,8 @@ public sealed class ClaudeActivityProvider : IActivityProvider
         session.Timer.Stop();
         session.Timer.Interval = state switch
         {
-            ClaudeState.Done => DoneShowFor,
-            ClaudeState.WaitingInput => WaitingExpiry,
+            AgentState.Done => DoneShowFor,
+            AgentState.WaitingInput => WaitingExpiry,
             _ => RunningExpiry,
         };
         session.Timer.Start();
@@ -92,7 +94,6 @@ public sealed class ClaudeActivityProvider : IActivityProvider
 
     private static string ProjectName(string? cwd)
     {
-        var name = Path.GetFileName(cwd?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) ?? "");
-        return name.Length > 0 ? name : "Claude";
+        return Path.GetFileName(cwd?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) ?? "");
     }
 }

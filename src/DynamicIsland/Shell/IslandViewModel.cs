@@ -1,7 +1,7 @@
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using DynamicIsland.Core;
-using DynamicIsland.Providers.Claude;
+using DynamicIsland.Providers.Agents;
 using DynamicIsland.Providers.Media;
 using DynamicIsland.Providers.Notifications;
 using DynamicIsland.Providers.Permissions;
@@ -16,11 +16,11 @@ public sealed partial class IslandViewModel : ObservableObject
     private static readonly TimeSpan AutoCollapse = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan HoverCollapseDelay = TimeSpan.FromMilliseconds(400);
     private static readonly TimeSpan NotificationShowFor = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan ClaudeShowFor = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan AgentShowFor = TimeSpan.FromSeconds(4);
 
     private readonly DispatcherTimer _collapseTimer = new();
     private MediaActivity? _watched;
-    private ClaudeActivity? _watchedClaude;
+    private AgentActivity? _watchedAgent;
     private bool _hovering;
 
     public IslandViewModel(ActivityHub hub)
@@ -74,12 +74,12 @@ public sealed partial class IslandViewModel : ObservableObject
     {
         var wasKeepingOpen = KeepsExpanded(Current);
         if (_watched is not null) _watched.TrackChanged -= OnTrackChanged;
-        if (_watchedClaude is not null) _watchedClaude.StateChanged -= OnClaudeStateChanged;
+        if (_watchedAgent is not null) _watchedAgent.StateChanged -= OnAgentStateChanged;
         Current = Hub.Get(IslandSlot.Main);
         _watched = Current as MediaActivity;
         if (_watched is not null) _watched.TrackChanged += OnTrackChanged;
-        _watchedClaude = Current as ClaudeActivity;
-        if (_watchedClaude is not null) _watchedClaude.StateChanged += OnClaudeStateChanged;
+        _watchedAgent = Current as AgentActivity;
+        if (_watchedAgent is not null) _watchedAgent.StateChanged += OnAgentStateChanged;
 
         // Whatever was holding the card open is gone; start from compact unless a branch below opens it again.
         if (wasKeepingOpen && !KeepsExpanded(Current)) IsExpanded = false;
@@ -96,11 +96,11 @@ public sealed partial class IslandViewModel : ObservableObject
             if (Current is NotificationActivity { IsSticky: true }) _collapseTimer.Stop();
             else RestartCollapseTimer(NotificationShowFor);
         }
-        else if (Current is ClaudeActivity { State: not ClaudeState.Running } && !IsSuppressed)
+        else if (Current is AgentActivity { State: not AgentState.Running } && !IsSuppressed)
         {
             // Needs attention or just finished: pop open briefly.
             IsExpanded = true;
-            RestartCollapseTimer(ClaudeShowFor);
+            RestartCollapseTimer(AgentShowFor);
         }
         else if (Current is null or LevelActivity or SystemStatsActivity)
         {
@@ -117,11 +117,11 @@ public sealed partial class IslandViewModel : ObservableObject
         _collapseTimer.Start();
     }
 
-    private void OnClaudeStateChanged(object? sender, EventArgs e)
+    private void OnAgentStateChanged(object? sender, EventArgs e)
     {
-        if (IsSuppressed || sender is not ClaudeActivity { State: not ClaudeState.Running }) return;
+        if (IsSuppressed || sender is not AgentActivity { State: not AgentState.Running }) return;
         IsExpanded = true;
-        if (!_hovering) RestartCollapseTimer(ClaudeShowFor);
+        if (!_hovering) RestartCollapseTimer(AgentShowFor);
     }
 
     private void OnTrackChanged(object? sender, EventArgs e)

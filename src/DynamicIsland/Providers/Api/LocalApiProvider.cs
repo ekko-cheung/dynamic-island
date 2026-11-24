@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 using DynamicIsland.Core;
-using DynamicIsland.Providers.Claude;
+using DynamicIsland.Providers.Agents;
 using DynamicIsland.Providers.Notifications;
 using DynamicIsland.Providers.Timers;
 using DynamicIsland.Settings;
@@ -18,10 +18,11 @@ namespace DynamicIsland.Providers.Api;
 /// <c>POST http://127.0.0.1:{port}/notify</c> with a JSON body.
 /// Loopback only, and JSON-only so a web page cannot trigger it without a CORS preflight (which we never grant).
 /// </summary>
-public sealed class LocalApiProvider(AppSettings settings, ClaudeActivityProvider claude, TimerReminderProvider timers) : IActivityProvider
+public sealed class LocalApiProvider(AppSettings settings, AgentActivityProvider claude, AgentActivityProvider codex,
+    TimerReminderProvider timers) : IActivityProvider
 {
     private const int MaxBodyBytes = 64 * 1024;
-    // Claude Code hook payloads can embed whole tool inputs/outputs.
+    // Agent hook payloads can embed whole tool inputs/outputs.
     private const int MaxHookBodyBytes = 8 * 1024 * 1024;
     private const int MaxTitleLength = 200;
     private const int MaxBodyLength = 1000;
@@ -61,23 +62,24 @@ public sealed class LocalApiProvider(AppSettings settings, ClaudeActivityProvide
         {
             var request = context.Request;
             var path = request.Url?.AbsolutePath;
-            if (path is not ("/notify" or "/claude" or "/timer" or "/reminder")) { await ReplyAsync(context, 404, "not found"); return; }
+            if (path is not ("/notify" or "/claude" or "/codex" or "/timer" or "/reminder")) { await ReplyAsync(context, 404, "not found"); return; }
             if (request.HttpMethod != "POST") { await ReplyAsync(context, 405, "use POST"); return; }
             if (request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) != true)
             { await ReplyAsync(context, 415, "Content-Type must be application/json"); return; }
 
-            var isHook = path == "/claude";
+            var agent = path switch { "/claude" => claude, "/codex" => codex, _ => null };
+            var isHook = agent is not null;
             var body = await ReadBodyAsync(request, isHook ? MaxHookBodyBytes : MaxBodyBytes);
             if (body is null) { await ReplyAsync(context, 413, "body too large"); return; }
 
-            if (isHook)
+            if (agent is not null)
             {
-                ClaudeHookEvent? hook;
-                try { hook = JsonSerializer.Deserialize<ClaudeHookEvent>(body, Json); }
+                AgentHookEvent? hook;
+                try { hook = JsonSerializer.Deserialize<AgentHookEvent>(body, Json); }
                 catch (JsonException) { await ReplyAsync(context, 400, "invalid JSON"); return; }
                 if (hook is null) { await ReplyAsync(context, 400, "empty body"); return; }
 
-                await Application.Current.Dispatcher.InvokeAsync(() => claude.Report(hook));
+                await Application.Current.Dispatcher.InvokeAsync(() => agent.Report(hook));
                 await ReplyAsync(context, 200, null);
                 return;
             }

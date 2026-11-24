@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:media="clr-namespace:DynamicIsland.Providers.Media"
         xmlns:views="clr-namespace:DynamicIsland.Views"
-        xmlns:claude="clr-namespace:DynamicIsland.Providers.Claude"
+        xmlns:agents="clr-namespace:DynamicIsland.Providers.Agents"
         xmlns:timers="clr-namespace:DynamicIsland.Providers.Timers"
         xmlns:levels="clr-namespace:DynamicIsland.Providers.SystemLevels"
         xmlns:stats="clr-namespace:DynamicIsland.Providers.SystemStats"
@@ -23,8 +23,8 @@
         <DataTemplate DataType="{x:Type notifications:NotificationActivity}">
             <views:NotificationView IsExpanded="{Binding DataContext.IsExpanded, RelativeSource={RelativeSource AncestorType=Window}}"/>
         </DataTemplate>
-        <DataTemplate DataType="{x:Type claude:ClaudeActivity}">
-            <views:ClaudeView IsExpanded="{Binding DataContext.IsExpanded, RelativeSource={RelativeSource AncestorType=Window}}"/>
+        <DataTemplate DataType="{x:Type agents:AgentActivity}">
+            <views:AgentView IsExpanded="{Binding DataContext.IsExpanded, RelativeSource={RelativeSource AncestorType=Window}}"/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type permissions:PermissionActivity}">
             <DockPanel Margin="14,8" FlowDirection="LeftToRight">

@@ -20,11 +20,12 @@
         </Border>
     </DataTemplate>
 
-    <DataTemplate x:Key="Claude">
+    <DataTemplate x:Key="Agent">
         <StackPanel Margin="0,12" HorizontalAlignment="Center">
             <Ellipse Width="9" Height="9" Fill="{Binding AccentBrush}" HorizontalAlignment="Center"/>
+            <TextBlock Text="{Binding Source}" Foreground="White" FontSize="11" Margin="0,5,0,0" HorizontalAlignment="Center"/>
             <TextBlock Text="{Binding StateText}" Foreground="{Binding AccentBrush}" FontSize="11" Margin="0,6,0,0"
-                       HorizontalAlignment="Center" ToolTip="{Binding Project}"/>
+                       HorizontalAlignment="Center" ToolTip="{Binding Title}"/>
         </StackPanel>
     </DataTemplate>
 

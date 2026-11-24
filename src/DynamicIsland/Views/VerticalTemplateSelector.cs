@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
-using DynamicIsland.Providers.Claude;
+using DynamicIsland.Providers.Agents;
 using DynamicIsland.Providers.Media;
 using DynamicIsland.Providers.Notifications;
 using DynamicIsland.Providers.SystemLevels;
@@ -26,7 +26,7 @@ public sealed class VerticalTemplateSelector : DataTemplateSelector
         {
             MediaActivity => "Media",
             NotificationActivity => "Notification",
-            ClaudeActivity => "Claude",
+            AgentActivity => "Agent",
             TimerActivity => "Timer",
             ReminderActivity => "Reminder",
             LevelActivity => "Level",

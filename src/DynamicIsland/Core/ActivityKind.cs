@@ -16,4 +16,5 @@ public enum ActivityKind
     MemoryStat,
     NetStat,
     Permission,
+    Codex,
 }

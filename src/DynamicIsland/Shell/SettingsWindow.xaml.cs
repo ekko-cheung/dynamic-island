@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using DynamicIsland.Core;
 using DynamicIsland.Providers.Claude;
+using DynamicIsland.Providers.Codex;
 using DynamicIsland.Providers.Permissions;
 using DynamicIsland.Settings;
 
@@ -22,6 +23,7 @@ public partial class SettingsWindow : Window
         (ActivityKind.Camera, "摄像头", ""),
         (ActivityKind.Location, "定位", ""),
         (ActivityKind.Claude, "Claude 状态", ""),
+        (ActivityKind.Codex, "Codex 状态", ""),
         (ActivityKind.Timer, "倒计时", ""),
         (ActivityKind.Reminder, "定时提醒", ""),
     ];
@@ -58,7 +60,8 @@ public partial class SettingsWindow : Window
         AutostartBox.IsChecked = autostart;
         AutostartBox.IsEnabled = autostartAvailable;
         AutostartHint.Visibility = autostartAvailable ? Visibility.Collapsed : Visibility.Visible;
-        RefreshClaudeHooks();
+        RefreshAgentHooks(codex: false);
+        RefreshAgentHooks(codex: true);
         RefreshPermissionHook(ClaudePermissions);
         RefreshPermissionHook(CodexPermissions);
     }
@@ -183,57 +186,64 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private HookInstallState? _claudeState;
+    private static HookInstallState GetAgentHookState(bool codex) =>
+        codex ? CodexHooksInstaller.GetState() : ClaudeHooksInstaller.GetState();
 
-    private void RefreshClaudeHooks(string? message = null, bool isError = false)
+    private void RefreshAgentHooks(bool codex, string? message = null, bool isError = false)
     {
+        var (status, button, feedback) = codex
+            ? (CodexStatus, CodexButton, CodexMessage)
+            : (ClaudeStatus, ClaudeButton, ClaudeMessage);
         try
         {
-            _claudeState = ClaudeHooksInstaller.GetState();
-            ClaudeStatus.Text = _claudeState switch
+            var state = GetAgentHookState(codex);
+            status.Text = state switch
             {
                 HookInstallState.Installed => "已添加",
                 HookInstallState.Partial => "部分已添加(点击补全)",
                 _ => "未添加",
             };
-            ClaudeButton.Content = _claudeState == HookInstallState.Installed ? "移除配置" : "添加配置";
+            button.Content = state == HookInstallState.Installed ? "移除配置" : "添加配置";
             // The hooks post to the local API, so it has to be on.
-            ClaudeButton.IsEnabled = _settings.ApiPort > 0 || _claudeState != HookInstallState.NotInstalled;
-            if (_settings.ApiPort == 0 && _claudeState == HookInstallState.NotInstalled)
-                message ??= "本地接口已关闭(端口为 0),开启后才能添加。";
+            button.IsEnabled = _settings.ApiPort > 0 || state == HookInstallState.Installed;
+            if (_settings.ApiPort == 0 && state != HookInstallState.Installed)
+                message ??= "本地接口已关闭，请先设置端口。";
         }
         catch (Exception ex)
         {
-            _claudeState = null;
-            ClaudeStatus.Text = "无法读取配置";
-            ClaudeButton.IsEnabled = false;
+            status.Text = "无法读取配置";
+            button.IsEnabled = false;
             message = ex.Message;
             isError = true;
         }
 
-        ClaudeMessage.Text = message;
-        ClaudeMessage.Foreground = isError ? Brushes.Firebrick : (Brush)FindResource("Muted");
-        ClaudeMessage.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+        feedback.Text = message;
+        feedback.Foreground = isError ? Brushes.Firebrick : (Brush)FindResource("Muted");
+        feedback.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void ClaudeButton_Click(object sender, RoutedEventArgs e)
+    private void AgentHookButton_Click(object sender, RoutedEventArgs e)
     {
+        var codex = ReferenceEquals(sender, CodexButton);
         try
         {
-            if (_claudeState == HookInstallState.Installed)
+            if (GetAgentHookState(codex) == HookInstallState.Installed)
             {
-                ClaudeHooksInstaller.Uninstall();
-                RefreshClaudeHooks("已移除。");
+                if (codex) CodexHooksInstaller.Uninstall();
+                else ClaudeHooksInstaller.Uninstall();
+                RefreshAgentHooks(codex, "已移除。");
             }
-            else
+            else if (_settings.ApiPort > 0)
             {
-                ClaudeHooksInstaller.Install(_settings.ApiPort);
-                RefreshClaudeHooks("已添加,新开的 Claude Code 会话生效。");
+                if (codex) CodexHooksInstaller.Install(_settings.ApiPort);
+                else ClaudeHooksInstaller.Install(_settings.ApiPort);
+                RefreshAgentHooks(codex, codex ? "已添加。重启 Codex 后在 /hooks 中审核并信任新增项。"
+                    : "已添加，新开的 Claude Code 会话生效。");
             }
         }
         catch (Exception ex)
         {
-            RefreshClaudeHooks("操作失败:" + ex.Message, isError: true);
+            RefreshAgentHooks(codex, "操作失败：" + ex.Message, isError: true);
         }
     }
 
@@ -265,8 +275,11 @@ public partial class SettingsWindow : Window
     {
         if (int.TryParse(PortBox.Text, out var port) && port is >= 0 and <= 65535)
         {
+            if (_settings.ApiPort == port) return;
             _settings.ApiPort = port;
             _settings.Save();
+            RefreshAgentHooks(codex: false);
+            RefreshAgentHooks(codex: true);
         }
         else PortBox.Text = _settings.ApiPort.ToString(); // reject, keep the old value
     }
