@@ -155,6 +155,20 @@
                 </StackPanel>
             </Border>
 
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource CardTitle}" Text="权限确认"/>
+                    <CheckBox x:Name="ClaudePermissions" Content="Claude Code" Tag="Claude Code"
+                              Click="PermissionHook_Click" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="CodexPermissions" Content="Codex" Tag="Codex"
+                              Click="PermissionHook_Click"/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
+                               Text="添加后重新启动对应客户端。Codex 还需在 /hooks 中审核并信任灵动岛的 PermissionRequest hook。"/>
+                    <TextBlock x:Name="PermissionHookError" Style="{StaticResource Hint}" Foreground="Firebrick"
+                               Margin="0,4,0,0" Visibility="Collapsed"/>
+                </StackPanel>
+            </Border>
+
             <!-- 本地接口 -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>

@@ -4,6 +4,7 @@ using DynamicIsland.Core;
 using DynamicIsland.Providers.Claude;
 using DynamicIsland.Providers.Media;
 using DynamicIsland.Providers.Notifications;
+using DynamicIsland.Providers.Permissions;
 using DynamicIsland.Providers.SystemLevels;
 using DynamicIsland.Providers.SystemStats;
 using DynamicIsland.Providers.Timers;
@@ -66,7 +67,8 @@ public sealed partial class IslandViewModel : ObservableObject
     }
 
     // Notifications with a close button and due reminders wait for the user, so the card stays open for them.
-    private static bool KeepsExpanded(IslandActivity? a) => a is NotificationActivity { IsSticky: true } or ReminderActivity;
+    private static bool KeepsExpanded(IslandActivity? a) =>
+        a is NotificationActivity { IsSticky: true } or ReminderActivity or PermissionActivity;
 
     private void OnMainChanged()
     {
@@ -82,7 +84,7 @@ public sealed partial class IslandViewModel : ObservableObject
         // Whatever was holding the card open is gone; start from compact unless a branch below opens it again.
         if (wasKeepingOpen && !KeepsExpanded(Current)) IsExpanded = false;
 
-        if (Current is ReminderActivity && !IsSuppressed)
+        if (Current is PermissionActivity || (Current is ReminderActivity && !IsSuppressed))
         {
             IsExpanded = true;
             _collapseTimer.Stop();

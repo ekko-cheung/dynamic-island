@@ -15,4 +15,5 @@ public enum ActivityKind
     SystemStats,
     MemoryStat,
     NetStat,
+    Permission,
 }

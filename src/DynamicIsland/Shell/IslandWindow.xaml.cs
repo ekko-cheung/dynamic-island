@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using DynamicIsland.Providers.Permissions;
 using DynamicIsland.Settings;
 using Microsoft.Win32;
 
@@ -19,6 +20,7 @@ public partial class IslandWindow : Window
     private readonly IslandViewModel _vm;
     private readonly AppSettings _settings;
     private readonly DispatcherTimer _fullscreenTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private bool _positionedForPermission;
 
     public IslandWindow(IslandViewModel vm, AppSettings settings)
     {
@@ -161,8 +163,9 @@ public partial class IslandWindow : Window
         var width = (int)Math.Round(Width * monitor.Scale);
         var height = (int)Math.Round(Height * monitor.Scale);
         // Keep the visible pill (not the transparent window around it) on this display whatever the offsets say.
-        var pillWidth = (int)Math.Round(Pill.ActualWidth * monitor.Scale);
-        var pillHeight = (int)Math.Round(Pill.ActualHeight * monitor.Scale);
+        var pillSize = _vm.Current is PermissionActivity ? ExpandedSize : Pill.RenderSize;
+        var pillWidth = (int)Math.Round(pillSize.Width * monitor.Scale);
+        var pillHeight = (int)Math.Round(pillSize.Height * monitor.Scale);
         var y = monitor.Top + (int)Math.Round(_settings.OffsetY * monitor.Scale); // 0 = flush with the top edge
         y = Math.Clamp(y, monitor.Top, Math.Max(monitor.Top, monitor.Bottom - pillHeight));
 
@@ -192,6 +195,12 @@ public partial class IslandWindow : Window
 
     private void Pill_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
+        if (_vm.Current is PermissionActivity)
+        {
+            // A double-click must not approve a second request from the queue.
+            if (e.ClickCount > 1) e.Handled = true;
+            return;
+        }
         if (!NativeMethods.TryGetCursorPos(out _downX, out _downY)) return;
         _dragArmed = true;
         _dragging = false;
@@ -368,6 +377,11 @@ public partial class IslandWindow : Window
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(IslandViewModel.Current) && _vm.Current is PermissionActivity)
+        {
+            _positionedForPermission = true;
+            PositionAtTop();
+        }
         if (e.PropertyName is nameof(IslandViewModel.IsExpanded) or nameof(IslandViewModel.IsVertical))
             UpdatePillSize();
     }
@@ -380,8 +394,18 @@ public partial class IslandWindow : Window
     {
         if (!IsLoaded && !IsInitialized) return;
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        void Animate(DependencyProperty property, double from, double to) =>
-            Pill.BeginAnimation(property, new DoubleAnimation(double.IsNaN(from) || from <= 0 ? to : from, to, AnimDuration) { EasingFunction = ease });
+        void Animate(DependencyProperty property, double from, double to)
+        {
+            var animation = new DoubleAnimation(double.IsNaN(from) || from <= 0 ? to : from, to, AnimDuration) { EasingFunction = ease };
+            if (property == WidthProperty && _positionedForPermission && _vm.Current is not PermissionActivity)
+                animation.Completed += (_, _) => Dispatcher.InvokeAsync(() =>
+                {
+                    if (_vm.Current is PermissionActivity) return;
+                    _positionedForPermission = false;
+                    PositionAtTop();
+                }, DispatcherPriority.Loaded);
+            Pill.BeginAnimation(property, animation);
+        }
 
         if (_vm.IsVertical && !_vm.IsExpanded)
         {
@@ -397,4 +421,10 @@ public partial class IslandWindow : Window
 
     private void Pill_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e) => _vm.PointerEntered();
     private void Pill_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) => _vm.PointerLeft();
+
+    private void PermissionDecision_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PermissionActivity activity, Tag: string decision })
+            activity.Decision.TrySetResult(decision);
+    }
 }

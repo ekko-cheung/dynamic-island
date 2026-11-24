@@ -6,6 +6,7 @@ using DynamicIsland.Providers.Claude;
 using DynamicIsland.Providers.Media;
 using DynamicIsland.Providers.Privacy;
 using DynamicIsland.Providers.Notifications;
+using DynamicIsland.Providers.Permissions;
 using DynamicIsland.Providers.SystemLevels;
 using DynamicIsland.Providers.SystemStats;
 using DynamicIsland.Providers.Timers;
@@ -29,6 +30,7 @@ public partial class App : Application
     private TimersWindow? _timersWindow;
     private TimerReminderProvider? _timers;
     private GlobalHotKey? _hotKey;
+    private PermissionProvider? _permissions;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -37,13 +39,16 @@ public partial class App : Application
         _singleInstance = new Mutex(true, "DynamicIsland.SingleInstance", out var isFirst);
         if (!isFirst) { Shutdown(); return; }
 
-        // Sticky notifications carry a close button, which only the main island has.
+        // Permission requests and sticky notifications need the main island's controls.
         var hub = _hub = new ActivityHub(a =>
-            a is NotificationActivity { IsSticky: true } ? IslandSlot.Main : _settings.SlotFor(a.Kind));
+            a is PermissionActivity or NotificationActivity { IsSticky: true } ? IslandSlot.Main : _settings.SlotFor(a.Kind));
         _window = new IslandWindow(new IslandViewModel(hub), _settings);
         _window.Show();
         CreateTray();
         if (e.Args.Contains("--settings")) ShowSettings();
+
+        _permissions = new PermissionProvider(Dispatcher);
+        await TryAddProviderAsync(_permissions, "权限确认");
 
         // Providers are registered here; add progress providers next to these lines.
         await TryAddProviderAsync(new MediaActivityProvider(), "媒体");
@@ -156,6 +161,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _permissions?.Dispose();
         _hotKey?.Dispose();
         _tray?.Dispose();
         _singleInstance?.Dispose();

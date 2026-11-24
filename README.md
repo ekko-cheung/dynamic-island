@@ -117,6 +117,18 @@ curl -X POST http://127.0.0.1:17890/reminder -H "Content-Type: application/json"
 - hooks 通过本地接口的 `POST /claude` 上报,所以接口不能关闭;改了端口后需要再点一次「添加配置」更新命令。
 - 只对新开的 Claude Code 会话生效。
 
+## 在灵动岛确认操作权限
+
+在灵动岛「设置 → 权限确认」中勾选 Claude Code、Codex 或两者，再重启对应客户端。Codex 中运行 `/hooks`，审核并信任灵动岛的 `PermissionRequest` hook。
+
+支持的权限请求会自动展开主岛，显示客户端、工具、工作目录、会话和操作参数。点击「允许一次」或「拒绝」会将决定回给发起该请求的会话。多个会话同时请求时依次显示。
+
+点击「在客户端处理」、等待约 55 秒或灵动岛未运行时，hook 会交还处理权给客户端。权限确认通过当前 Windows 用户的命名管道通信，可独立于本地 HTTP 接口使用。Claude Code 的问答、退出计划模式以及没有触发该 hook 的请求继续在客户端处理。
+
+配置保存在 Claude Code 的 `~/.claude/settings.json` 和 Codex 的 `~/.codex/hooks.json`（也支持 `CODEX_HOME`）。取消勾选只移除灵动岛的权限 hook。
+
+[Claude Code hook 参考](https://code.claude.com/docs/en/hooks#permissionrequest) · [Codex hook 参考](https://learn.chatgpt.com/docs/hooks#permissionrequest)
+
 ## 架构
 
 ```

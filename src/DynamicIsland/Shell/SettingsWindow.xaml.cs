@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using DynamicIsland.Core;
 using DynamicIsland.Providers.Claude;
+using DynamicIsland.Providers.Permissions;
 using DynamicIsland.Settings;
 
 namespace DynamicIsland.Shell;
@@ -58,6 +59,8 @@ public partial class SettingsWindow : Window
         AutostartBox.IsEnabled = autostartAvailable;
         AutostartHint.Visibility = autostartAvailable ? Visibility.Collapsed : Visibility.Visible;
         RefreshClaudeHooks();
+        RefreshPermissionHook(ClaudePermissions);
+        RefreshPermissionHook(CodexPermissions);
     }
 
     private void BuildPlacementRows()
@@ -180,7 +183,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private ClaudeHooksState? _claudeState;
+    private HookInstallState? _claudeState;
 
     private void RefreshClaudeHooks(string? message = null, bool isError = false)
     {
@@ -189,14 +192,14 @@ public partial class SettingsWindow : Window
             _claudeState = ClaudeHooksInstaller.GetState();
             ClaudeStatus.Text = _claudeState switch
             {
-                ClaudeHooksState.Installed => "已添加",
-                ClaudeHooksState.Partial => "部分已添加(点击补全)",
+                HookInstallState.Installed => "已添加",
+                HookInstallState.Partial => "部分已添加(点击补全)",
                 _ => "未添加",
             };
-            ClaudeButton.Content = _claudeState == ClaudeHooksState.Installed ? "移除配置" : "添加配置";
+            ClaudeButton.Content = _claudeState == HookInstallState.Installed ? "移除配置" : "添加配置";
             // The hooks post to the local API, so it has to be on.
-            ClaudeButton.IsEnabled = _settings.ApiPort > 0 || _claudeState != ClaudeHooksState.NotInstalled;
-            if (_settings.ApiPort == 0 && _claudeState == ClaudeHooksState.NotInstalled)
+            ClaudeButton.IsEnabled = _settings.ApiPort > 0 || _claudeState != HookInstallState.NotInstalled;
+            if (_settings.ApiPort == 0 && _claudeState == HookInstallState.NotInstalled)
                 message ??= "本地接口已关闭(端口为 0),开启后才能添加。";
         }
         catch (Exception ex)
@@ -217,7 +220,7 @@ public partial class SettingsWindow : Window
     {
         try
         {
-            if (_claudeState == ClaudeHooksState.Installed)
+            if (_claudeState == HookInstallState.Installed)
             {
                 ClaudeHooksInstaller.Uninstall();
                 RefreshClaudeHooks("已移除。");
@@ -232,6 +235,30 @@ public partial class SettingsWindow : Window
         {
             RefreshClaudeHooks("操作失败:" + ex.Message, isError: true);
         }
+    }
+
+    private void RefreshPermissionHook(CheckBox box)
+    {
+        try { box.IsChecked = PermissionHooksInstaller.IsInstalled((string)box.Tag); }
+        catch (Exception ex) { ShowPermissionHookError(ex); }
+    }
+
+    private void PermissionHook_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { Tag: string source } box) return;
+        PermissionHookError.Visibility = Visibility.Collapsed;
+        try { PermissionHooksInstaller.SetInstalled(source, box.IsChecked == true); }
+        catch (Exception ex)
+        {
+            box.IsChecked = box.IsChecked != true;
+            ShowPermissionHookError(ex);
+        }
+    }
+
+    private void ShowPermissionHookError(Exception ex)
+    {
+        PermissionHookError.Text = ex.Message;
+        PermissionHookError.Visibility = Visibility.Visible;
     }
 
     private void PortBox_LostFocus(object sender, RoutedEventArgs e)
