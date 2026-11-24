@@ -37,7 +37,7 @@ public partial class IslandWindow : Window
         RightIsland.IsVisibleChanged += (_, _) => ApplyGlass();
         Pill.IsVisibleChanged += (_, _) => ApplyGlass();
         vm.PropertyChanged += OnVmPropertyChanged;
-        SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.Invoke(PositionAtTop);
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         _fullscreenTimer.Tick += (_, _) => OnWatchTick();
         _fullscreenTimer.Start();
@@ -55,6 +55,8 @@ public partial class IslandWindow : Window
             style | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW);
         PositionAtTop();
     }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.Invoke(PositionAtTop);
 
     private void OnWatchTick()
     {
@@ -309,7 +311,7 @@ public partial class IslandWindow : Window
     private static readonly Brush GlassBackground = Freeze(new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)));
 
     // One backdrop per pill, so the gaps between the main pill and the small islands stay clear.
-    private GlassBackdrop?[] _backdrops = [null, null, null];
+    private readonly GlassBackdrop?[] _backdrops = [null, null, null];
 
     private static Brush Freeze(Brush brush)
     {
@@ -328,29 +330,44 @@ public partial class IslandWindow : Window
         var on = _settings.FrostedGlass;
         Application.Current.Resources["IslandBackground"] = on ? GlassBackground : SolidBackground;
 
-        var elements = new FrameworkElement[] { LeftIsland, Pill, RightIsland };
-        for (var i = 0; i < elements.Length; i++)
+        if (on)
         {
-            if (!on)
-            {
-                _backdrops[i]?.Close();
-                _backdrops[i] = null;
-                continue;
-            }
-            if (_backdrops[i] is null)
-            {
-                _backdrops[i] = new GlassBackdrop();
-                _backdrops[i]!.Show();
-            }
-            _backdrops[i]!.Update(hwnd, Outline(elements[i]));
+            UpdateBackdrop(hwnd, 0, _vm.IsLeftVisible ? Outline(LeftIsland) : null);
+            UpdateBackdrop(hwnd, 1, _vm.IsVisible ? Outline(Pill) : null);
+            UpdateBackdrop(hwnd, 2, _vm.IsRightVisible ? Outline(RightIsland) : null);
+        }
+        else
+        {
+            CloseBackdrops();
         }
         UpdateCorners();
+    }
+
+    private void CloseBackdrops()
+    {
+        for (var i = 0; i < _backdrops.Length; i++)
+        {
+            _backdrops[i]?.Close();
+            _backdrops[i] = null;
+        }
+    }
+
+    private void UpdateBackdrop(nint hwnd, int index, GlassShape? shape)
+    {
+        var backdrop = _backdrops[index];
+        if (shape is not null && backdrop is null)
+        {
+            backdrop = _backdrops[index] = new GlassBackdrop();
+            backdrop.Show();
+        }
+        backdrop?.Update(hwnd, shape);
     }
 
     /// <summary>The area one pill covers in physical screen pixels, or null while it is hidden.</summary>
     private GlassShape? Outline(FrameworkElement element)
     {
-        if (_vm.IsSuppressed || !element.IsVisible || element.ActualWidth < 1 || element.ActualHeight < 1) return null;
+        if (!element.IsVisible || element.ActualWidth < 1 || element.ActualHeight < 1 ||
+            PresentationSource.FromVisual(element) is null) return null;
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         var origin = element.PointToScreen(new Point(0, 0));
         var left = (int)Math.Round(origin.X);
@@ -366,7 +383,10 @@ public partial class IslandWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        foreach (var backdrop in _backdrops) backdrop?.Close();
+        _fullscreenTimer.Stop();
+        _vm.PropertyChanged -= OnVmPropertyChanged;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        CloseBackdrops();
         base.OnClosed(e);
     }
 

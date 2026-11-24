@@ -14,9 +14,11 @@ public abstract partial class UsageActivity(string id, ActivityKind kind) : Isla
 
     [ObservableProperty] private string _appsText = "";
 
-    public void Update(IReadOnlyCollection<string> apps)
+    public void Update(IReadOnlyCollection<string> apps) => UpdateText(string.Join("\n", apps));
+
+    internal void UpdateText(string appsText)
     {
-        AppsText = string.Join("\n", apps);
+        AppsText = appsText;
         Touch();
     }
 }

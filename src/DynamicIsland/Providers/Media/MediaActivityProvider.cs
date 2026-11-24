@@ -1,5 +1,3 @@
-using System.Windows;
-using System.Windows.Media;
 using System.Windows.Threading;
 using DynamicIsland.Core;
 using Windows.Media.Control;
@@ -22,7 +20,6 @@ public sealed class MediaActivityProvider : IActivityProvider
     private bool _announced;
     private string _sessionId = "";
     private string _trackKey = "";
-    private ImageSource? _thumb;
     private bool? _playing;
 
     public event EventHandler<ActivityChangedEventArgs>? ActivityChanged;
@@ -63,8 +60,8 @@ public sealed class MediaActivityProvider : IActivityProvider
             if (key != _trackKey)
             {
                 _trackKey = key;
-                _thumb = await StreamImage.LoadAsync(props.Thumbnail);
-                _activity.UpdateTrack(props.Title, props.Artist, _thumb);
+                var thumbnail = await StreamImage.LoadAsync(props.Thumbnail);
+                _activity.UpdateTrack(props.Title, props.Artist, thumbnail);
             }
 
             var playing = session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
@@ -97,6 +94,8 @@ public sealed class MediaActivityProvider : IActivityProvider
     {
         if (_session is null) return;
         _session = null;
+        _activity?.StopProgress();
+        _activity = null;
         _sessionId = "";
         _trackKey = "";
         _playing = null;

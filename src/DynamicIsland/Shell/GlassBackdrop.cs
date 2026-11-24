@@ -14,6 +14,7 @@ internal sealed class GlassBackdrop : Window
     private const uint Tint = 0x99101014; // ARGB: dark and mostly opaque, so the white text on the island stays readable
 
     private nint _hwnd;
+    private bool _isShowing;
 
     public GlassBackdrop()
     {
@@ -50,18 +51,20 @@ internal sealed class GlassBackdrop : Window
         if (_hwnd == nint.Zero) return;
         if (shape is not { } s)
         {
-            NativeMethods.HideWindow(_hwnd);
+            if (_isShowing) NativeMethods.HideWindow(_hwnd);
+            _isShowing = false;
             return;
         }
         // The window's own rounding hits all four corners; the overscan pushes the flat side(s) off the screen.
         NativeMethods.PlaceBelow(_hwnd, island, s.Left - s.OverLeft, s.Top - s.OverTop,
             s.Right - s.Left + 1 + s.OverLeft + s.OverRight, s.Bottom - s.Top + 1 + s.OverTop);
+        _isShowing = true;
     }
 
     /// <summary>Re-seats the backdrop right under the island after something else was raised above it.</summary>
     public void KeepUnder(nint island)
     {
-        if (_hwnd != nint.Zero) NativeMethods.PlaceBelow(_hwnd, island, null, null, null, null);
+        if (_isShowing) NativeMethods.PlaceBelow(_hwnd, island, null, null, null, null);
     }
 }
 

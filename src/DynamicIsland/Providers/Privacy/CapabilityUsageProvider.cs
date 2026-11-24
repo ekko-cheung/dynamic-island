@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Threading;
 using DynamicIsland.Core;
 using Microsoft.Win32;
+using Process = System.Diagnostics.Process;
 
 namespace DynamicIsland.Providers.Privacy;
 
@@ -16,7 +17,6 @@ public sealed class CapabilityUsageProvider(string capability, UsageActivity act
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _shown;
-    private string _lastApps = "";
 
     public event EventHandler<ActivityChangedEventArgs>? ActivityChanged;
 
@@ -35,32 +35,30 @@ public sealed class CapabilityUsageProvider(string capability, UsageActivity act
         {
             if (!_shown) return;
             _shown = false;
-            _lastApps = "";
             ActivityChanged?.Invoke(this, new ActivityChangedEventArgs(activity.Id, null));
             return;
         }
 
         var text = string.Join("\n", apps);
-        if (_shown && text == _lastApps) return;
-        _lastApps = text;
-        activity.Update(apps);
+        if (_shown && text == activity.AppsText) return;
+        activity.UpdateText(text);
         _shown = true;
         ActivityChanged?.Invoke(this, new ActivityChangedEventArgs(activity.Id, activity));
     }
 
-    private List<string> ReadActiveApps()
+    private SortedSet<string> ReadActiveApps()
     {
         var apps = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
         try
         {
             using var root = Registry.CurrentUser.OpenSubKey(ConsentStore + capability);
-            if (root is null) return [];
+            if (root is null) return apps;
             Collect(root, apps, nonPackaged: false);
             using var nonPackaged = root.OpenSubKey("NonPackaged");
             if (nonPackaged is not null) Collect(nonPackaged, apps, nonPackaged: true);
         }
         catch { /* registry unreadable: report nothing */ }
-        return [.. apps];
+        return apps;
     }
 
     private static void Collect(RegistryKey parent, SortedSet<string> apps, bool nonPackaged)
@@ -74,10 +72,17 @@ public sealed class CapabilityUsageProvider(string capability, UsageActivity act
             {
                 var display = DisplayName(name);
                 // An app killed mid-use never writes its stop time; drop entries whose process is gone.
-                if (nonPackaged && System.Diagnostics.Process.GetProcessesByName(display).Length == 0) continue;
+                if (nonPackaged && !HasRunningProcess(display)) continue;
                 apps.Add(display);
             }
         }
+    }
+
+    private static bool HasRunningProcess(string name)
+    {
+        var processes = Process.GetProcessesByName(name);
+        foreach (var process in processes) process.Dispose();
+        return processes.Length != 0;
     }
 
     // NonPackaged keys are exe paths with '\' replaced by '#'; packaged ones are "Name_publisherId".

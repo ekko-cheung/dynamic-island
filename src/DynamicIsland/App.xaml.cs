@@ -27,6 +27,7 @@ public partial class App : Application
     private IslandWindow? _window;
     private ActivityHub? _hub;
     private SettingsWindow? _settingsWindow;
+    private bool _openingSettings;
     private TimersWindow? _timersWindow;
     private TimerReminderProvider? _timers;
     private GlobalHotKey? _hotKey;
@@ -99,30 +100,39 @@ public partial class App : Application
     private void ShowTimers()
     {
         if (_timers is null) return;
-        if (_timersWindow is { IsLoaded: true })
+        if (_timersWindow is not null)
         {
             _timersWindow.Activate();
             return;
         }
 
-        _timersWindow = new TimersWindow(_timers);
-        _timersWindow.Show();
-        _timersWindow.Activate();
+        var window = _timersWindow = new TimersWindow(_timers);
+        window.Closed += (_, _) => _timersWindow = null;
+        window.Show();
+        window.Activate();
     }
 
     private async void ShowSettings()
     {
-        if (_settingsWindow is { IsLoaded: true })
+        if (_settingsWindow is not null)
         {
             _settingsWindow.Activate();
             return;
         }
 
-        var packaged = PackageIdentity.IsPackaged;
-        _settingsWindow = new SettingsWindow(_settings, _hub!, packaged, packaged && await GetAutostartAsync(), SetAutostartAsync,
-            () => _window?.PositionAtTop());
-        _settingsWindow.Show();
-        _settingsWindow.Activate();
+        if (_openingSettings) return;
+        _openingSettings = true;
+        try
+        {
+            var packaged = PackageIdentity.IsPackaged;
+            var autostart = packaged && await GetAutostartAsync();
+            var window = _settingsWindow = new SettingsWindow(_settings, _hub!, packaged, autostart, SetAutostartAsync,
+                () => _window?.PositionAtTop());
+            window.Closed += (_, _) => _settingsWindow = null;
+            window.Show();
+            window.Activate();
+        }
+        finally { _openingSettings = false; }
     }
 
     private static System.Drawing.Icon LoadTrayIcon()

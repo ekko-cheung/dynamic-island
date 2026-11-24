@@ -29,13 +29,19 @@ public partial class TimersWindow : Window
 
         CountdownList.ItemsSource = provider.Countdowns;
         ReminderList.ItemsSource = provider.Reminders;
-        provider.Countdowns.CollectionChanged += (_, _) => RefreshEmptyStates();
-        provider.Reminders.CollectionChanged += OnRemindersChanged;
-        Closed += (_, _) => provider.Reminders.CollectionChanged -= OnRemindersChanged;
+        provider.Countdowns.CollectionChanged += OnCollectionChanged;
+        provider.Reminders.CollectionChanged += OnCollectionChanged;
         RefreshEmptyStates();
     }
 
-    private void OnRemindersChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshEmptyStates();
+    protected override void OnClosed(EventArgs e)
+    {
+        _provider.Countdowns.CollectionChanged -= OnCollectionChanged;
+        _provider.Reminders.CollectionChanged -= OnCollectionChanged;
+        base.OnClosed(e);
+    }
+
+    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshEmptyStates();
 
     private void RefreshEmptyStates()
     {

@@ -69,6 +69,8 @@ public sealed partial class MediaActivity : IslandActivity
         Extrapolate();
     }
 
+    internal void StopProgress() => _ticker.Stop();
+
     private void Extrapolate()
     {
         var pos = IsPlaying ? _basePosition + (DateTime.UtcNow - _baseTime) : _basePosition;
