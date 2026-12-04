@@ -7,7 +7,6 @@ using System.Windows.Interop;
 using System.Windows.Threading;
 using DynamicIsland.Providers.Permissions;
 using DynamicIsland.Settings;
-using Microsoft.Win32;
 
 namespace DynamicIsland.Shell;
 
@@ -22,6 +21,9 @@ public partial class IslandWindow : Window
     private readonly AppSettings _settings;
     private readonly DispatcherTimer _fullscreenTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _positionedForPermission;
+    private nint _displayPowerNotification;
+    private DispatcherOperation? _displayPlacement;
+    private int _displayRecoveryTicks;
 
     public IslandWindow(IslandViewModel vm, AppSettings settings)
     {
@@ -37,7 +39,6 @@ public partial class IslandWindow : Window
         RightIsland.IsVisibleChanged += (_, _) => ApplyGlass();
         Pill.IsVisibleChanged += (_, _) => ApplyGlass();
         vm.PropertyChanged += OnVmPropertyChanged;
-        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         _fullscreenTimer.Tick += (_, _) => OnWatchTick();
         _fullscreenTimer.Start();
@@ -53,15 +54,48 @@ public partial class IslandWindow : Window
         var style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE);
         NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE,
             style | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW);
+        HwndSource.FromHwnd(hwnd)?.AddHook(OnWindowMessage);
+        _displayPowerNotification = NativeMethods.RegisterDisplayPowerNotifications(hwnd);
         PositionAtTop();
     }
 
-    private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.Invoke(PositionAtTop);
+    private nint OnWindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (message == NativeMethods.WM_DISPLAYCHANGE ||
+            (message == NativeMethods.WM_POWERBROADCAST && NativeMethods.IsDisplayWake(wParam, lParam)))
+        {
+            // An external display can reappear after the initial resume notification.
+            _displayRecoveryTicks = 5;
+            QueueDisplayPlacement();
+        }
+        return nint.Zero;
+    }
+
+    private void QueueDisplayPlacement()
+    {
+        if (_displayPlacement is not null) return;
+        _displayPlacement = Dispatcher.InvokeAsync(() =>
+        {
+            _displayPlacement = null;
+            if (!_dragging) RefreshDisplayPlacement();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void RefreshDisplayPlacement()
+    {
+        PositionAtTop();
+        Root.InvalidateVisual();
+    }
 
     private void OnWatchTick()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == nint.Zero) return;
+        if (_displayRecoveryTicks > 0 && !_dragging)
+        {
+            _displayRecoveryTicks--;
+            RefreshDisplayPlacement();
+        }
         var suppressed = NativeMethods.IsFullscreenAppActive(hwnd);
         var changed = suppressed != _vm.IsSuppressed;
         _vm.IsSuppressed = suppressed;
@@ -74,6 +108,7 @@ public partial class IslandWindow : Window
         }
     }
 
+    private const double TopWidth = 620, TopHeight = 170;
     private const double DockWidth = 420, DockHeight = 260;
     private const double VerticalWidth = 56;
 
@@ -123,8 +158,8 @@ public partial class IslandWindow : Window
         Root.RowDefinitions.Clear();
         if (dock == "")
         {
-            Width = 620;
-            Height = 170;
+            Width = TopWidth;
+            Height = TopHeight;
             Root.ColumnDefinitions.Add(new ColumnDefinition());
             Root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Root.ColumnDefinitions.Add(new ColumnDefinition());
@@ -162,9 +197,10 @@ public partial class IslandWindow : Window
 
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         ApplyDock();
-        // Size in physical pixels of the target display, so a move between displays with different scaling lands right.
-        var width = (int)Math.Round(Width * monitor.Scale);
-        var height = (int)Math.Round(Height * monitor.Scale);
+        // WPF's Width and Height can already reflect a transient native resize after sleep.
+        var horizontal = _appliedDock == "";
+        var width = (int)Math.Round((horizontal ? TopWidth : DockWidth) * monitor.Scale);
+        var height = (int)Math.Round((horizontal ? TopHeight : DockHeight) * monitor.Scale);
         // Keep the visible pill (not the transparent window around it) on this display whatever the offsets say.
         var pillSize = _vm.Current is PermissionActivity ? PermissionSize : Pill.RenderSize;
         var pillWidth = (int)Math.Round(pillSize.Width * monitor.Scale);
@@ -173,7 +209,7 @@ public partial class IslandWindow : Window
         y = Math.Clamp(y, monitor.Top, Math.Max(monitor.Top, monitor.Bottom - pillHeight));
 
         int x;
-        if (_appliedDock == "")
+        if (horizontal)
         {
             var centerX = (monitor.Left + monitor.Right) / 2 + (int)Math.Round(_settings.OffsetX * monitor.Scale);
             centerX = Math.Clamp(centerX, monitor.Left + pillWidth / 2, Math.Max(monitor.Left + pillWidth / 2, monitor.Right - pillWidth / 2));
@@ -384,8 +420,10 @@ public partial class IslandWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _fullscreenTimer.Stop();
+        _displayPlacement?.Abort();
+        if (_displayPowerNotification != nint.Zero)
+            NativeMethods.UnregisterPowerSettingNotification(_displayPowerNotification);
         _vm.PropertyChanged -= OnVmPropertyChanged;
-        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         CloseBackdrops();
         base.OnClosed(e);
     }
@@ -393,7 +431,7 @@ public partial class IslandWindow : Window
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
-        PositionAtTop();
+        QueueDisplayPlacement();
     }
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)

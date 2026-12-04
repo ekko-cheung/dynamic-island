@@ -20,6 +20,13 @@ internal static class NativeMethods
     private const uint SWP_NOSENDCHANGING = 0x0400;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
 
+    public const int WM_DISPLAYCHANGE = 0x007E;
+    public const int WM_POWERBROADCAST = 0x0218;
+    private const int PBT_APMRESUMEAUTOMATIC = 0x0012;
+    private const int PBT_POWERSETTINGCHANGE = 0x8013;
+    private const int PowerMonitorOn = 1;
+    private static readonly Guid SessionDisplayStatus = new("2B84C20E-AD23-4DDF-93DB-05FFBD7EFCA5");
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     public static extern nint GetWindowLongPtr(nint hWnd, int nIndex);
 
@@ -37,6 +44,25 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(nint hWnd, out Rect rect);
+
+    [DllImport("user32.dll")]
+    private static extern nint RegisterPowerSettingNotification(nint recipient, in Guid setting, uint flags);
+
+    [DllImport("user32.dll")]
+    public static extern bool UnregisterPowerSettingNotification(nint registration);
+
+    public static nint RegisterDisplayPowerNotifications(nint hwnd) =>
+        RegisterPowerSettingNotification(hwnd, in SessionDisplayStatus, flags: 0); // DEVICE_NOTIFY_WINDOW_HANDLE
+
+    public static bool IsDisplayWake(nint reason, nint data)
+    {
+        if (reason == PBT_APMRESUMEAUTOMATIC) return true;
+        if (reason != PBT_POWERSETTINGCHANGE || data == nint.Zero) return false;
+
+        // POWERBROADCAST_SETTING starts with a 16-byte GUID and the length of its payload.
+        return Marshal.PtrToStructure<Guid>(data) == SessionDisplayStatus &&
+               Marshal.ReadInt32(data, 16) == sizeof(int) && Marshal.ReadInt32(data, 20) == PowerMonitorOn;
+    }
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out CursorPoint point);
@@ -183,8 +209,12 @@ internal static class NativeMethods
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSENDCHANGING);
 
     /// <summary>Moves and sizes the window in physical pixels without activating it.</summary>
-    public static void Place(nint hwnd, int x, int y, int width, int height) =>
+    public static void Place(nint hwnd, int x, int y, int width, int height)
+    {
+        if (GetWindowRect(hwnd, out var rect) && rect.Left == x && rect.Top == y &&
+            rect.Right == x + width && rect.Bottom == y + height) return;
         SetWindowPos(hwnd, nint.Zero, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER);
+    }
 
     /// <summary>
     /// True when the foreground window really covers its whole monitor (video/game fullscreen), or the system reports
